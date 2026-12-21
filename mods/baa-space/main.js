@@ -24,6 +24,12 @@ export default class VoiceSpace extends View {
     this.target = focused()?.terminal ?? null;
     const t = this.target;
     this.agent = Boolean(t) && agents().some((a) => a.address === t || a.address.endsWith(`/${t}`));
+    // No dictation outside agents: the space goes at once and the terminal keeps the focus, so its cursor doesn't blink.
+    if (!this.agent) {
+      this.state = "done";
+      run("terminal.send_key", { keys: "space", terminal: t });
+      return closeOverlay(props()?.overlay);
+    }
     this.handle = cx.focus_handle();
     this.handle.focus();
     cx.timer.after(HOLD_MS, (cx) => {
