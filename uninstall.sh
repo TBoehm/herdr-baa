@@ -1,0 +1,25 @@
+#!/bin/sh
+# Removes herdr-baa. The Space binding goes first, so terminals get their spaces even if the
+# rest fails. By hand: delete "space" from the "terminal" section of ~/.config/herdr-app/keys.json.
+set -u
+app="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+data="$app/data/herdr-baa"
+lib="$HOME/.local/share/herdr-baa"
+node=$(command -v node || true)
+if [ -n "$node" ] && [ -f "$app/keys.json" ]; then
+  "$node" -e '
+    const fs = require("fs"), f = process.argv[1];
+    const keys = JSON.parse(fs.readFileSync(f, "utf8"));
+    const b = keys.terminal?.space;
+    if (!(b?.command === "mod.open" && b?.args?.name === "baa-space")) process.exit(0);
+    delete keys.terminal.space;
+    fs.writeFileSync(f + ".tmp", JSON.stringify(keys, null, 2) + "\n");
+    fs.renameSync(f + ".tmp", f);
+  ' "$app/keys.json" && echo "herdr-baa: Space binding removed"
+fi
+if [ -f "$data/daemon.json" ] && [ -n "$node" ]; then
+  pid=$("$node" -e 'try { console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).pid) } catch {}' "$data/daemon.json")
+  [ -n "$pid" ] && kill "$pid" 2>/dev/null
+fi
+rm -rf "$app/mods/baa-space" "$app/mods/baa-dictation" "$app/mods/baa-panel" "$lib" "$data"
+echo "herdr-baa: removed"

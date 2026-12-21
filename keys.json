@@ -1,0 +1,5 @@
+{
+  "terminal": {
+    "space": { "command": "mod.open", "args": { "name": "baa-space" } }
+  }
+}
