@@ -72,7 +72,9 @@ holds it all.
   `speech.mjs` (rewrite, Piper, `afplay`), `sessions.mjs` (Claude Code: `~/.claude/sessions/<pid>.json`
   → `~/.claude/projects/*/<sessionId>.jsonl`; Pi: the latest `~/.pi/agent/sessions/--<cwd>--/*.jsonl`;
   any other agent: its `--session <file>.jsonl` argument), `auto.mjs` (polls the files every 400ms, `hc get` every 1s;
-  status `blocked` → the question and its choices, or the permission, read as written).
+  status `blocked` → the question and its choices, or the permission, read as written in the
+  question's language and voice; Claude Code writes the question only once answered, so the
+  generic sentence instead, in the last answer's language: #2).
 - `install.sh` / `uninstall.sh`; `keys.json` holds the Space binding.
 
 ## Watch out

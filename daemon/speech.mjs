@@ -86,12 +86,12 @@ export class Speech {
     else chunk(plain(part), live.chunks, false);
   }
 
-  /** Says `text` as it is, after what was fed before it. */
-  announce(text, s) {
+  /** Says `text` as it is, in `lang`'s voice, after what was fed before it. */
+  announce(text, s, lang) {
     if (this.muted) return;
     const live = this.live && !this.live.run.stopped && this.run === this.live.run ? this.live : this.startLive(s);
-    if (live.rewriter && !live.rewriter.failed) live.rewriter.say(text);
-    else chunk(text, live.chunks, false);
+    if (live.rewriter && !live.rewriter.failed) live.rewriter.say(text, lang);
+    else say(text, lang, live.chunks);
   }
 
   /** The person sent a message: the rewrite starts now, so it's ready when the answer comes. */
@@ -155,6 +155,10 @@ export class Speech {
     const synthesizing = (async () => {
       let n = 0;
       for (let c = await chunks.next(); c !== null && !run.stopped; c = await chunks.next()) {
+        if (typeof c === "object") {
+          if (s.engine === "piper") run.voice = voiceFor(s, c.lang) ?? run.voice;
+          continue;
+        }
         if (s.engine === "piper" && !run.voice) {
           run.voice = voiceFor(s, run.lang ?? guessLang(c));
           if (!run.voice) throw new Error(`No Piper voice in ${s.voicesDir}`);
@@ -284,8 +288,8 @@ class Rewriter {
   }
 
   /** `text` goes out as it is, once what was sent before is rewritten. */
-  say(text) {
-    this.queue.push({ verbatim: true, raw: text });
+  say(text, lang) {
+    this.queue.push({ verbatim: true, raw: text, lang });
     this.pump();
   }
 
@@ -296,7 +300,10 @@ class Rewriter {
 
   pump() {
     if (this.current || this.failed) return;
-    while (this.queue[0]?.verbatim) chunk(this.queue.shift().raw, this.out, false);
+    while (this.queue[0]?.verbatim) {
+      const m = this.queue.shift();
+      say(m.raw, m.lang, this.out);
+    }
     if (this.queue.length) {
       const n = this.queue.findIndex((m) => m.verbatim);
       const all = this.queue.splice(0, n < 0 ? this.queue.length : n);
@@ -342,6 +349,12 @@ function lastSentenceEnd(s) {
   let at = 0;
   for (const m of s.matchAll(/[.!?…:;]["»)\]]*\s+/g)) at = m.index + m[0].length;
   return at;
+}
+
+/** `text` as it is, in `lang`'s voice from here on. */
+function say(text, lang, out) {
+  if (lang) out.push({ lang });
+  chunk(text, out, false);
 }
 
 function chunk(text, out, end) {

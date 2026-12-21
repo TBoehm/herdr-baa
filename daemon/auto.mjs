@@ -117,9 +117,12 @@ export class AutoReader {
       this.follow(w, t);
       const state = t.status?.state;
       const working = state === "working";
-      if (state === "blocked" && w.state !== "blocked") {
+      // Only a change seen here: right after a start the question isn't read yet.
+      if (state === "blocked" && w.state && w.state !== "blocked") {
         this.read();
-        this.speech.announce(waitingFor(w.tools ?? [], guessLang(w.said ?? "")), this.settings());
+        const { text, lang } = waitingFor(w.tools ?? [], w.said ?? "");
+        this.log(`auto-read: ${address} waits (${lang}): ${text}`);
+        this.speech.announce(text, this.settings(), lang);
       }
       if (w.working && !working) {
         this.read();
@@ -168,11 +171,16 @@ const WAITING = {
 };
 
 /** What an agent waiting for the person says: its question and the choices, or the permission it needs. */
-export function waitingFor(tools, lang) {
-  const w = WAITING[lang] ?? WAITING.en;
+export function waitingFor(tools, said) {
   const ask = tools.find((t) => t.name === "AskUserQuestion");
+  const qs = Array.isArray(ask?.input?.questions) ? ask.input.questions : [];
+  const lang = guessLang(qs.length ? qs.map((q) => String(q?.question ?? "")).join(" ") : said);
+  const w = WAITING[lang] ?? WAITING.en;
+  return { text: say(w, ask, qs, tools), lang };
+}
+
+function say(w, ask, qs, tools) {
   if (ask) {
-    const qs = Array.isArray(ask.input?.questions) ? ask.input.questions : [];
     const said = qs.map((q) => {
       const labels = (Array.isArray(q?.options) ? q.options : []).map((o) => String(o?.label ?? "").replace(/\s*\([^)]*\)\s*$/, "")).filter(Boolean);
       const choices = labels.length > 1 ? ` ${labels.slice(0, -1).join(", ")} ${w.or} ${labels.at(-1)}${w.q}` : "";

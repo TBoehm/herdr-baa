@@ -16,7 +16,8 @@ Mac: whisper.cpp for dictation, Piper for the voice.
 - **Read answers aloud.** Turn it on in a terminal and each answer is read as the agent writes it,
   rewritten for the ear first (code, tables and commands are summed up, not read). Sending a message
   stops the reading; dictating silences it until the next answer. When the agent waits for you, it
-  says so: its question and the choices, or the permission it needs.
+  says so: its question and the choices, or the permission it needs, when its session already holds
+  them (Claude Code writes them only once answered, so it just says it waits: see #2).
 - **One place for it all.** `Voice: settings` in the command palette (⌘⇧P): dictation on or off,
   reading aloud on or off in the focused terminal, and the reading voice for each language.
 
