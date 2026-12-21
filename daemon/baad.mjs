@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { AutoReader } from "./auto.mjs";
 import { chosenVoices, listVoices, Speech } from "./speech.mjs";
+import { vocabulary } from "./vocab.mjs";
 
 const HOME = homedir();
 const APP = process.env.HERDR_APP_HOME || join(HOME, ".config/herdr-app");
@@ -26,6 +27,9 @@ const AUTO = join(DATA, "auto.json");
 const VERSION = 1;
 
 const MAX_RECORD_SECONDS = 600;
+/** Past one whisper window, a longer text context makes whisper loop and drop sentences (64 tokens did). */
+const LONG_SECONDS = 28;
+const LONG_CONTEXT = 32;
 const TRANSCRIBE_TIMEOUT_MS = 120_000;
 const STOP_GRACE_MS = 3_000;
 const EMPTY_WAV_BYTES = 44;
@@ -60,6 +64,7 @@ function settings() {
     server: d.live === false ? null : expand(d.server ?? "whisper-server"),
     model: expand(d.model ?? ""),
     language: d.language ?? "auto",
+    vocabulary: d.vocabulary ?? [],
   };
 }
 
@@ -121,14 +126,16 @@ function choose(id) {
 }
 
 const speech = new Speech(join(DATA, "speech"), (line) => log(line));
-const auto = new AutoReader({ speech, settings: speechSettings, log, file: AUTO, hc: found(join(HOME, ".local/bin/hc"), "hc") });
+const HC = found(join(HOME, ".local/bin/hc"), "hc");
+const auto = new AutoReader({ speech, settings: speechSettings, log, file: AUTO, hc: HC });
 
 // --- recording ------------------------------------------------------------------------------
 
 let current = null; // {proc, dir, wav, exited, stderr, partial, timer}
 let server = null;
 
-function startRecording() {
+/** `terminal`: where the words go, for the vocabulary whisper is given. */
+function startRecording(terminal) {
   const s = settings();
   if (!s.model || !existsSync(s.model)) throw new Error(`No whisper model: set dictation.model in ${SETTINGS}`);
   cancelRecording();
@@ -139,8 +146,9 @@ function startRecording() {
   const stderr = [];
   proc.stderr.on("data", (b) => stderr.push(b.toString("utf8")));
   const exited = new Promise((resolve) => proc.once("close", resolve));
-  const rec = { proc, dir, wav, exited, stderr, partial: "" };
+  const rec = { proc, dir, wav, exited, stderr, partial: "", vocab: "" };
   current = rec;
+  void vocabulary(HC, terminal, s.vocabulary).then((v) => (rec.vocab = v));
   return new Promise((resolve, reject) => {
     proc.once("spawn", () => {
       if (s.server) {
@@ -164,7 +172,7 @@ function follow(rec, srv) {
     if (srv.ready && n >= PARTIAL_MIN_BYTES && n > heard) {
       heard = n;
       try {
-        const text = clean(await srv.transcribe(sofar(rec.wav)));
+        const text = clean(await srv.transcribe(sofar(rec.wav), rec.vocab));
         if (current === rec) rec.partial = text;
       } catch {}
     }
@@ -182,7 +190,7 @@ async function stopRecording() {
     await ended(rec);
     if (size(rec.wav) <= EMPTY_WAV_BYTES) throw new Error(`Nothing was recorded${lastLine(rec.stderr.join("")) ? ` (${lastLine(rec.stderr.join(""))})` : ""}`);
     const srv = server?.ready ? server : null;
-    const out = srv ? await srv.transcribe(readFileSync(rec.wav)).catch(() => transcribe(s, rec.wav)) : await transcribe(s, rec.wav);
+    const out = srv ? await srv.transcribe(readFileSync(rec.wav), rec.vocab).catch(() => transcribe(s, rec.wav, rec.vocab)) : await transcribe(s, rec.wav, rec.vocab);
     srv?.touch();
     return clean(out);
   } finally {
@@ -213,8 +221,10 @@ async function ended(rec) {
   clearTimeout(late);
 }
 
-function transcribe(s, wav) {
-  const args = ["-m", s.model, "-f", wav, "-l", s.language, "-nt", "-np", "-mc", "0"];
+function transcribe(s, wav, vocab) {
+  const args = ["-m", s.model, "-f", wav, "-l", s.language, "-nt", "-np"];
+  if (vocab) args.push("--prompt", vocab, "--carry-initial-prompt");
+  if (long(size(wav))) args.push("-mc", String(LONG_CONTEXT));
   return new Promise((resolve, reject) => {
     execFile(s.whisper, args, { timeout: TRANSCRIBE_TIMEOUT_MS, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
@@ -231,7 +241,7 @@ class WhisperServer {
     this.ready = false;
     this.language = s.language;
     this.url = freePort().then((port) => {
-      const proc = (this.proc = spawn(s.server, ["-m", s.model, "-l", s.language, "-mc", "0", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" }));
+      const proc = (this.proc = spawn(s.server, ["-m", s.model, "-l", s.language, "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" }));
       proc.once("error", () => this.close());
       proc.once("close", () => {
         this.ready = false;
@@ -247,11 +257,13 @@ class WhisperServer {
     this.idle = setTimeout(() => this.close(), SERVER_IDLE_MS);
   }
 
-  async transcribe(wav) {
+  async transcribe(wav, vocab) {
     const form = new FormData();
     form.append("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "in.wav");
     form.append("response_format", "text");
     form.append("language", this.language);
+    if (vocab) form.append("prompt", vocab), form.append("carry_initial_prompt", "true");
+    if (long(wav.length)) form.append("max_context", String(LONG_CONTEXT));
     const res = await fetch(`${await this.url}/inference`, { method: "POST", body: form, signal: AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`whisper-server answered ${res.status}`);
     return res.text();
@@ -284,6 +296,8 @@ async function waitReady(url, proc) {
   }
   throw new Error("whisper-server didn't start");
 }
+
+const long = (bytes) => bytes - EMPTY_WAV_BYTES > LONG_SECONDS * RATE * 2;
 
 /** The WAV `rec` is still writing, its sizes set to what it holds now (sox fills them in at the end). */
 function sofar(wav) {
@@ -397,7 +411,7 @@ async function serve() {
   };
   const routes = {
     "GET /health": async () => ({ ok: true, version: VERSION, pid: process.pid }),
-    "POST /dictation/start": async () => (speech.silence(), startRecording()),
+    "POST /dictation/start": async (body) => (speech.silence(), startRecording(body?.terminal)),
     "GET /dictation/peek": async () => ({ ...meter(current ? tail(current.wav, BAND_SAMPLES) : null), text: current?.partial ?? "", recording: Boolean(current), full: current ? current.proc.exitCode !== null || current.proc.signalCode !== null : false }),
     "POST /dictation/stop": async () => ({ text: await stopRecording() }),
     "POST /dictation/cancel": async () => (cancelRecording(), {}),

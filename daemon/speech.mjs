@@ -86,6 +86,14 @@ export class Speech {
     else chunk(plain(part), live.chunks, false);
   }
 
+  /** Says `text` as it is, after what was fed before it. */
+  announce(text, s) {
+    if (this.muted) return;
+    const live = this.live && !this.live.run.stopped && this.run === this.live.run ? this.live : this.startLive(s);
+    if (live.rewriter && !live.rewriter.failed) live.rewriter.say(text);
+    else chunk(text, live.chunks, false);
+  }
+
   /** The person sent a message: the rewrite starts now, so it's ready when the answer comes. */
   prewarm(s) {
     if (this.muted || !s.rewrite || this.live) return;
@@ -189,6 +197,7 @@ function end(run) {
  *  sentences end. A rewrite that fails reads what it didn't rewrite as it is (`plain`). */
 class Rewriter {
   constructor(run, s, out, prompt) {
+    this.out = out;
     this.failed = false;
     this.queue = [];
     this.current = null;
@@ -274,6 +283,12 @@ class Rewriter {
     this.pump();
   }
 
+  /** `text` goes out as it is, once what was sent before is rewritten. */
+  say(text) {
+    this.queue.push({ verbatim: true, raw: text });
+    this.pump();
+  }
+
   end() {
     this.ended = true;
     this.pump();
@@ -281,9 +296,10 @@ class Rewriter {
 
   pump() {
     if (this.current || this.failed) return;
+    while (this.queue[0]?.verbatim) chunk(this.queue.shift().raw, this.out, false);
     if (this.queue.length) {
-      const all = this.queue;
-      this.queue = [];
+      const n = this.queue.findIndex((m) => m.verbatim);
+      const all = this.queue.splice(0, n < 0 ? this.queue.length : n);
       this.current = { text: all.map((m) => m.text).join("\n\n"), raw: all.map((m) => m.raw).join("\n\n"), said: false };
       this.proc.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: `<answer>\n${this.current.text}\n</answer>` } }) + "\n");
       this.timer = setTimeout(() => this.proc.kill("SIGTERM"), REWRITE_TIMEOUT_MS);
@@ -397,7 +413,7 @@ const FR_WORDS = new Set("le la les des est et une un pour que qui dans pas sur 
 const EN_WORDS = new Set("the is and a to of in that it for with you this on are be not i was have but or so all what".split(" "));
 
 /** French or English, by their commonest words: when the rewrite didn't say. */
-function guessLang(text) {
+export function guessLang(text) {
   let fr = 0;
   let en = 0;
   for (const w of text.toLowerCase().match(/[a-zàâçéèêëîïôûùüÿœ']+/g) ?? []) {

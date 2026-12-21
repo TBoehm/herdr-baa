@@ -11,10 +11,12 @@ Mac: whisper.cpp for dictation, Piper for the voice.
 
 - **Hold Space to dictate.** In an agent's terminal, hold Space and speak: the words appear in the
   agent's input as you speak, and the agent's cursor grows and shrinks with your voice. Release to
-  get the final text (nothing is sent: no Enter). A short press still types a space; Escape cancels.
+  get the final text, or have it sent at once (`Send when Space is released`). A short press still
+  types a space; Escape cancels. Whisper is given the project's words, so names come out right.
 - **Read answers aloud.** Turn it on in a terminal and each answer is read as the agent writes it,
   rewritten for the ear first (code, tables and commands are summed up, not read). Sending a message
-  stops the reading; dictating silences it until the next answer.
+  stops the reading; dictating silences it until the next answer. When the agent waits for you, it
+  says so: its question and the choices, or the permission it needs.
 - **One place for it all.** `Voice: settings` in the command palette (⌘⇧P): dictation on or off,
   reading aloud on or off in the focused terminal, and the reading voice for each language.
 
@@ -68,13 +70,15 @@ If Space ever stops typing in terminals, turn dictation off in `Voice: settings`
 
 ```json
 {
-  "dictation": { "model": "~/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin", "language": "auto", "live": true, "send": false },
+  "dictation": { "model": "~/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin", "language": "auto", "live": true, "send": false, "vocabulary": ["Okarito", "SOS"] },
   "speech": { "rewrite": true, "model": "haiku", "lengthScale": 1.0, "engine": "piper" }
 }
 ```
 
 - `dictation.language`: `auto`, or a code such as `fr`. `live`: words appear as you speak (needs `whisper-server`).
   `send`: releasing Space submits the dictated text, no Enter needed (also in `Voice: settings`).
+  `vocabulary`: words whisper should know, on top of the ones it gets on its own: the project's name,
+  branch and recent files, and the names and identifiers of the agent's conversation.
 - `speech.rewrite`: rewrite answers for the ear with `claude -p`. `model`: the model it uses.
   `lengthScale`: Piper's speed (above 1 is slower). `engine`: `say` uses macOS's voices instead of Piper.
 

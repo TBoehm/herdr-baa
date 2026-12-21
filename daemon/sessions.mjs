@@ -21,7 +21,7 @@ export function sessionOf(t) {
 }
 
 /** A session line as the reading needs it: the person wrote ({ user: true }), the agent wrote
- *  ({ id, text }), or null. */
+ *  ({ id, text, tools }: its text, and the tools it called), or null. */
 export function entryOf(kind, d) {
   if (kind === "claude") {
     if (d.isSidechain || d.isMeta) return null;
@@ -29,14 +29,16 @@ export function entryOf(kind, d) {
     if (d.type === "user") return typeof c === "string" || (Array.isArray(c) && c.some((b) => b?.type === "text")) ? { user: true } : null;
     if (d.type !== "assistant" || !Array.isArray(c)) return null;
     const text = c.filter((b) => b?.type === "text" && b.text?.trim()).map((b) => b.text).join("\n\n");
-    return text ? { id: d.uuid ?? d.message?.id, text } : null;
+    const tools = c.filter((b) => b?.type === "tool_use").map((b) => ({ name: String(b.name ?? ""), input: b.input ?? {} }));
+    return text || tools.length ? { id: d.uuid ?? d.message?.id, text, tools } : null;
   }
   if (kind === "pi") {
     const m = d.type === "message" ? d.message : null;
     if (m?.role === "user") return { user: true };
     if (m?.role !== "assistant" || !Array.isArray(m.content)) return null;
     const text = m.content.filter((b) => b?.type === "text" && b.text?.trim()).map((b) => b.text).join("\n\n");
-    return text ? { id: d.id, text } : null;
+    const tools = m.content.filter((b) => b?.type === "toolCall").map((b) => ({ name: String(b.name ?? ""), input: b.arguments ?? {} }));
+    return text || tools.length ? { id: d.id, text, tools } : null;
   }
   return null;
 }

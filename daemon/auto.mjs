@@ -1,9 +1,11 @@
 // Auto-read: for each terminal it's on in, follows the agent's session file and feeds each answer to
 // the reading as it's written; the person's next message stops it, the end of the agent's turn (its
-// status no longer "working") ends it. Which terminals it's on in is kept in auto.json.
+// status no longer "working") ends it, and an agent that waits for the person ("blocked") says what
+// for. Which terminals it's on in is kept in auto.json.
 import { execFile } from "node:child_process";
 import { closeSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { entryOf, sessionOf } from "./sessions.mjs";
+import { guessLang } from "./speech.mjs";
 
 const READ_EVERY_MS = 400;
 const STATUS_EVERY_MS = 1000;
@@ -76,8 +78,12 @@ export class AutoReader {
         if (e.user) {
           this.speech.interrupt();
           this.speech.prewarm(this.settings());
+          continue;
         }
-        else this.speech.feed(String(e.id), e.text, false, this.settings());
+        w.tools = e.tools;
+        if (!e.text) continue;
+        w.said = e.text;
+        this.speech.feed(String(e.id), e.text, false, this.settings());
       }
     }
   }
@@ -109,12 +115,18 @@ export class AutoReader {
         continue;
       }
       this.follow(w, t);
-      const working = t.status?.state === "working";
+      const state = t.status?.state;
+      const working = state === "working";
+      if (state === "blocked" && w.state !== "blocked") {
+        this.read();
+        this.speech.announce(waitingFor(w.tools ?? [], guessLang(w.said ?? "")), this.settings());
+      }
       if (w.working && !working) {
         this.read();
         this.speech.turnEnd();
       }
       w.working = working;
+      w.state = state;
     }
   }
 
@@ -144,4 +156,31 @@ function size(f) {
   } catch {
     return 0;
   }
+}
+
+const WAITING = {
+  fr: { ask: "J'ai une question.", or: "ou", q: " ?", for: "J'attends ta permission pour", other: "J'attends ta réponse.",
+    tools: { Bash: "lancer une commande", Edit: "modifier un fichier", MultiEdit: "modifier un fichier", Write: "écrire un fichier",
+      NotebookEdit: "modifier un notebook", WebFetch: "ouvrir une page web", WebSearch: "faire une recherche web", other: "utiliser un outil" } },
+  en: { ask: "I have a question.", or: "or", q: "?", for: "I need your permission to", other: "I'm waiting for your answer.",
+    tools: { Bash: "run a command", Edit: "edit a file", MultiEdit: "edit a file", Write: "write a file",
+      NotebookEdit: "edit a notebook", WebFetch: "open a web page", WebSearch: "search the web", other: "use a tool" } },
+};
+
+/** What an agent waiting for the person says: its question and the choices, or the permission it needs. */
+export function waitingFor(tools, lang) {
+  const w = WAITING[lang] ?? WAITING.en;
+  const ask = tools.find((t) => t.name === "AskUserQuestion");
+  if (ask) {
+    const qs = Array.isArray(ask.input?.questions) ? ask.input.questions : [];
+    const said = qs.map((q) => {
+      const labels = (Array.isArray(q?.options) ? q.options : []).map((o) => String(o?.label ?? "").replace(/\s*\([^)]*\)\s*$/, "")).filter(Boolean);
+      const choices = labels.length > 1 ? ` ${labels.slice(0, -1).join(", ")} ${w.or} ${labels.at(-1)}${w.q}` : "";
+      return `${String(q?.question ?? "").trim()}${choices}`;
+    });
+    return [w.ask, ...said].join(" ").replace(/`([^`]*)`/g, "$1").replace(/[#*_]/g, "");
+  }
+  const tool = tools.at(-1);
+  if (!tool) return w.other;
+  return `${w.for} ${w.tools[tool.name] ?? w.tools.other}.`;
 }

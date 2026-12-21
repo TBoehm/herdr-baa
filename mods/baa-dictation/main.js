@@ -41,7 +41,7 @@ export default class VoiceDictation extends View {
       this.clipboard = await exec("sh", ["-c", "LC_ALL=en_US.UTF-8 pbpaste"]).then((r) => r.stdout ?? "", () => null);
       this.baad = await connect(cx);
       const send = await sendOnRelease();
-      await this.call("POST", "/dictation/start");
+      await this.call("POST", "/dictation/start", { terminal: this.hold.target });
       let text = "";
       let level = 0;
       while (!this.released()) {

@@ -67,10 +67,12 @@ holds it all.
 - `daemon/baad.mjs`, a Node HTTP server on 127.0.0.1 (port and token in
   `data/herdr-baa/daemon.json`, mode 0600), started by the mods with
   `nohup ~/.local/share/herdr-baa/baad &`, exiting after 30 idle minutes unless reading is on:
-  `rec` (sox, 16 kHz mono) → `whisper-server` kept warm (partials every 400ms) or `whisper-cli`;
+  `rec` (sox, 16 kHz mono) → `whisper-server` kept warm (partials every 400ms) or `whisper-cli`, with
+  `vocab.mjs`'s prompt (repo, branch, recent files, the conversation's names, `dictation.vocabulary`);
   `speech.mjs` (rewrite, Piper, `afplay`), `sessions.mjs` (Claude Code: `~/.claude/sessions/<pid>.json`
   → `~/.claude/projects/*/<sessionId>.jsonl`; Pi: the latest `~/.pi/agent/sessions/--<cwd>--/*.jsonl`;
-  any other agent: its `--session <file>.jsonl` argument), `auto.mjs` (polls the files every 400ms, `hc get` every 1s).
+  any other agent: its `--session <file>.jsonl` argument), `auto.mjs` (polls the files every 400ms, `hc get` every 1s;
+  status `blocked` → the question and its choices, or the permission, read as written).
 - `install.sh` / `uninstall.sh`; `keys.json` holds the Space binding.
 
 ## Watch out

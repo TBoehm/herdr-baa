@@ -60,7 +60,7 @@ fi
 
 # --- the helper ---------------------------------------------------------------------------------
 mkdir -p "$lib"
-cp "$here/daemon/baad.mjs" "$here/daemon/speech.mjs" "$here/daemon/sessions.mjs" "$here/daemon/auto.mjs" "$lib/"
+cp "$here/daemon/baad.mjs" "$here/daemon/speech.mjs" "$here/daemon/sessions.mjs" "$here/daemon/auto.mjs" "$here/daemon/vocab.mjs" "$lib/"
 printf '#!/bin/sh\nexec "%s" "%s/baad.mjs" "$@"\n' "$node" "$lib" > "$lib/baad"
 chmod +x "$lib/baad"
 if [ -f "$data/daemon.json" ]; then
