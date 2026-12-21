@@ -4,6 +4,7 @@
 // for. Which terminals it's on in is kept in auto.json.
 import { execFile } from "node:child_process";
 import { closeSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { fromScreen } from "./screen.mjs";
 import { entryOf, sessionOf } from "./sessions.mjs";
 import { guessLang } from "./speech.mjs";
 
@@ -120,7 +121,7 @@ export class AutoReader {
       // Only a change seen here: right after a start the question isn't read yet.
       if (state === "blocked" && w.state && w.state !== "blocked") {
         this.read();
-        const { text, lang } = waitingFor(w.tools ?? [], w.said ?? "");
+        const { text, lang } = waitingFor(w.tools ?? [], w.said ?? "", fromScreen(await this.screen(address)));
         this.log(`auto-read: ${address} waits (${lang}): ${text}`);
         this.speech.announce(text, this.settings(), lang);
       }
@@ -144,6 +145,10 @@ export class AutoReader {
         }
       });
     });
+  }
+
+  screen(address) {
+    return new Promise((resolve) => execFile(this.hc, ["read", address], { timeout: 5000 }, (err, out) => resolve(err ? "" : out)));
   }
 
   save() {
@@ -170,9 +175,12 @@ const WAITING = {
       NotebookEdit: "edit a notebook", WebFetch: "open a web page", WebSearch: "search the web", other: "use a tool" } },
 };
 
-/** What an agent waiting for the person says: its question and the choices, or the permission it needs. */
-export function waitingFor(tools, said) {
-  const ask = tools.find((t) => t.name === "AskUserQuestion");
+/** What an agent waiting for the person says: its question and the choices, or the permission it needs,
+ *  from its session (`tools`) or else from its screen (`seen`, screen.mjs). */
+export function waitingFor(tools, said, seen = null) {
+  let ask = tools.find((t) => t.name === "AskUserQuestion");
+  if (!ask && seen?.question) ask = { name: "AskUserQuestion", input: { questions: [{ question: seen.question, options: seen.choices.map((label) => ({ label })) }] } };
+  if (!ask && seen?.permission) tools = [...tools, { name: seen.permission }];
   const qs = Array.isArray(ask?.input?.questions) ? ask.input.questions : [];
   const lang = guessLang(qs.length ? qs.map((q) => String(q?.question ?? "")).join(" ") : said);
   const w = WAITING[lang] ?? WAITING.en;

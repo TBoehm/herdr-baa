@@ -96,8 +96,9 @@ It updates the same way, or from `Voice: settings` (Update).
   → `~/.claude/projects/*/<sessionId>.jsonl`; Pi: the latest `~/.pi/agent/sessions/--<cwd>--/*.jsonl`;
   any other agent: its `--session <file>.jsonl` argument), `auto.mjs` (polls the files every 400ms, `hc get` every 1s;
   status `blocked` → the question and its choices, or the permission, read as written in the
-  question's language and voice; Claude Code writes the question only once answered, so the
-  generic sentence instead, in the last answer's language: #2).
+  question's language and voice; Claude Code writes the question to its session only once
+  answered, so `screen.mjs` reads it off the screen with `hc read`: the dialog under the last ───
+  rule, its question and numbered choices, or "Do you want to proceed?" and the tool it's for).
 - `models.mjs`: whisper.cpp models and Piper voices downloaded from Hugging Face at pinned revisions,
   each file checked (size, SHA-256 or Piper's MD5) before it takes its place; `update.mjs`: GitHub's
   latest release, asked once a day, and the update (the install line, run detached).
