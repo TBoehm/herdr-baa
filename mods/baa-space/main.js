@@ -9,7 +9,7 @@
 // Kept small on purpose: if this mod breaks, no terminal gets a space (see README).
 
 import { View, div } from "gpui-kit";
-import { agents, appHome, checking, closeOverlay, commands, exec, focused, home, notify, openOverlay, props, readTextFile, run, setShared, shared } from "herdr";
+import { agents, appHome, checking, closeOverlay, commands, exec, focused, home, notify, openOverlay, props, readTextFile, run, setShared, settings, shared } from "herdr";
 
 const HOLD_MS = 300;
 /** A hold whose repeats stopped this long ago ended, even without its key-up. */
@@ -19,6 +19,9 @@ const FINISH_WAIT_MS = 30000;
 const HOLD = "herdr-baa.hold";
 /** The dictation key, kept from the last time: a space can't wait for keys.json to be read. */
 const KEY = "herdr-baa.key";
+/** settings.json's dictation.float: where the dictation shows itself, and how far from the window's bottom. */
+const FLOAT = { width: 480, height: 40 };
+const FLOAT_BOTTOM = 120;
 const MODIFIERS = { ctrl: "control", alt: "alt", shift: "shift", fn: "function" };
 const PRINTABLE_ASCII = /^[\x20-\x7e]$/;
 
@@ -33,9 +36,13 @@ export default class VoiceSpace extends View {
     this.target = focused()?.terminal ?? null;
     const t = this.target;
     this.agent = Boolean(t) && agents().some((a) => a.address === t || a.address.endsWith(`/${t}`));
-    cx.spawn(async () => this.checkKey());
     this.handle = cx.focus_handle();
-    if (this.modifier) return void cx.spawn(async (cx) => this.modifierHeld(cx));
+    this.viewport = window.viewport_size();
+    cx.spawn(async (cx) => {
+      await this.readFiles().catch(() => {});
+      if (this.modifier) await this.modifierHeld(cx);
+    });
+    if (this.modifier) return;
     // No dictation outside agents: the key goes at once and the terminal keeps the focus, so its cursor doesn't blink.
     if (!this.agent) {
       this.state = "done";
@@ -57,8 +64,10 @@ export default class VoiceSpace extends View {
     });
   }
 
-  /** The key bound in keys.json now: edited by hand, it's another one than the last time, for the next press. */
-  async checkKey() {
+  /** settings.json's dictation.float, and the key bound in keys.json now: edited by hand, it's another
+   *  one than the last time, for the next press. */
+  async readFiles() {
+    this.float = await readTextFile(`${appHome()}/data/herdr-baa/settings.json`).then((s) => JSON.parse(s ?? "{}").dictation?.float === true).catch(() => false);
     const terminal = JSON.parse((await readTextFile(`${appHome()}/keys.json`)) ?? "{}").terminal ?? {};
     this.bindings = terminal;
     const key = Object.keys(terminal).find((k) => terminal[k]?.args?.name === "baa-space" || terminal[k] === "mod.open:baa-space");
@@ -89,7 +98,11 @@ export default class VoiceSpace extends View {
     this.last = Date.now() + 600; // the first repeat comes after the OS's delay
     this.id = `${Date.now()}`;
     setShared(HOLD, { id: this.id, target: this.target, modifier: Boolean(this.modifier), phase: "down" });
-    openOverlay({ mod: "baa-dictation", kind: "window", frame: "none", width: 1, height: 1 });
+    if (!this.float) return void openOverlay({ mod: "baa-dictation", kind: "window", frame: "none", width: 1, height: 1 });
+    const { width, height } = this.viewport;
+    const zoom = settings().zoom ?? 1;
+    const at = { x: (width - FLOAT.width * zoom) / 2, y: height - (FLOAT.height + FLOAT_BOTTOM) * zoom };
+    openOverlay({ mod: "baa-dictation", props: { float: true }, kind: "window", at, ...FLOAT });
   }
 
   // The key, then every one typed until the terminal has them all; this keeps the keyboard

@@ -1,6 +1,7 @@
 // baa-panel: the palette's "Voice: settings", all of herdr-baa in one place:
 // - dictation: whether holding a key dictates, which one (keys.json's binding to baa-space in terminals,
-//   which baad writes), and whether releasing it sends (settings.json's dictation.send);
+//   which baad writes), whether releasing it sends, and whether a float shows it (settings.json's
+//   dictation.send and .float);
 // - reading: every agent's answers read aloud as they come, or only those of the agents switched on
 //   (baad then follows the agent's session), with Stop and Read again;
 // - checks: what herdr-baa needs that's missing, with the fix;
@@ -36,8 +37,8 @@ export default class VoicePanel extends View {
     this.keyWhy = null;
     this.picking = false; // the next key pressed is the dictation key
     this.alone = null; // while picking: the modifier down, with no other key so far
-    this.send = null; // settings.json's dictation.send
-    this.sendWhy = null;
+    this.dictation = {}; // settings.json's dictation: its send and float are switches here
+    this.saveWhy = {}; // why one of them couldn't be saved
     this.models = null; // GET /models
     this.available = null; // GET /speech/available
     this.downloads = {}; // key → {done, total, error}
@@ -49,7 +50,7 @@ export default class VoicePanel extends View {
     if (checking()) return;
     cx.spawn(async (cx) => {
       try {
-        this.send = JSON.parse((await readTextFile(SETTINGS())) ?? "{}").dictation?.send === true;
+        this.dictation = JSON.parse((await readTextFile(SETTINGS())) ?? "{}").dictation ?? {};
         this.baad = await connect(cx);
         this.key = await call(this.baad, "GET", "/key");
         const t = focused()?.terminal;
@@ -268,18 +269,19 @@ export default class VoicePanel extends View {
       .child(button(t, "pick-key", this.picking ? "Cancel" : "Change", (cx) => this.pickKey(cx)));
   }
 
-  toggleSend(cx) {
+  // Turns settings.json's dictation.<name> on or off.
+  toggleSetting(name, cx) {
     cx.spawn(async (cx) => {
       try {
         const before = await readTextFile(SETTINGS());
         const s = before ? JSON.parse(before) : {};
-        const send = s.dictation?.send !== true;
-        (s.dictation ??= {}).send = send;
+        const on = s.dictation?.[name] !== true;
+        (s.dictation ??= {})[name] = on;
         await writeTextFile(SETTINGS(), `${JSON.stringify(s, null, 2)}\n`, before);
-        this.send = send;
-        this.sendWhy = null;
+        this.dictation = s.dictation;
+        this.saveWhy = {};
       } catch (e) {
-        this.sendWhy = message(e);
+        this.saveWhy = { [name]: message(e) };
       }
       cx.notify();
     });
@@ -295,7 +297,9 @@ export default class VoicePanel extends View {
           this.key?.on === true, (cx) => this.setKey(this.key?.on ? null : undefined, cx), this.keyWhy))
         .child(this.keyRow(t)))
       .child(setting(t, "send", `Send when ${key} is released`, "The dictated text is submitted, no Enter needed",
-        this.send === true, (cx) => this.toggleSend(cx), this.sendWhy))
+        this.dictation.send === true, (cx) => this.toggleSetting("send", cx), this.saveWhy.send))
+      .child(setting(t, "float", "Show the dictation in a float", "The terminal gets only the final text",
+        this.dictation.float === true, (cx) => this.toggleSetting("float", cx), this.saveWhy.float))
       .child(setting(t, "all", "Read every agent's answers", "Else only the agents switched on below",
         this.all, (cx) => this.toggleAll(cx), null))
       .child(setting(t, "reading", "Read answers aloud here", name,

@@ -31,6 +31,10 @@ It updates the same way, or from `Voice: settings` (Update).
 - **Dictating**, in the agent's input line: the words heard so far, then the agent's cursor, standing
   on a block character (`▆ ▅ ▄ ▃ ▂ ▁` or a space). The cursor draws it inverted, so it reads as a
   cursor shortened from the bottom: a thin band at the top in silence, a full block on a loud voice.
+- **Dictating with `dictation.float` on**, nothing in the input but the final text, and a 480×40 window in
+  the theme's `popover` color, centered 120px above the window's bottom: a `blocked` dot, `Recording 0:12`,
+  seven `accent` bars for the voice, then the end of the words heard, on one line (12px muted). After the
+  release, three dots lit in turn and `Transcribing…`, until the text is in.
 - **Voice: settings**, a 440×720 dialog in the theme's `popover` color, 16px padding, 13px text:
   - a title row: `Voice settings`, and `Esc` (muted, clickable) on the right;
   - two setting rows, each with a medium title, an 11px muted detail line, `ON` (accent) or `OFF`
@@ -39,7 +43,8 @@ It updates the same way, or from `Voice: settings` (Update).
     terminal; a short press types a space"), and `Read answers aloud here` (the focused terminal's
     title and address, e.g. `Claude Code · t6b`); under the first, `Key: Space` (12px muted) and a
     `Change` button: the next key pressed becomes the dictation key, a refusal says why in the
-    `blocked` color, and both titles name the key; a 1px `input` line under them;
+    `blocked` color, and both titles name the key; `Show the dictation in a float` ("The terminal gets only
+    the final text"); a 1px `input` line under them;
   - a muted line, then the Piper voices grouped by language (the language's native name, 11px muted),
     one 6px-rounded row each: a `✓` in the accent color for the chosen one, the voice's name, its
     quality on the right (11px muted); the chosen row and hovered rows on an `input` background.
@@ -69,6 +74,7 @@ It updates the same way, or from `Voice: settings` (Update).
   backspaces to where the old and new text differ, then a paste of the rest, the cursor-level block
   last with the cursor moved left onto it. At the release: the cursor breathes (the blocks back and
   forth) while the last words are transcribed, then the final text plus one space, cursor after it.
+  With `dictation.float`, only that final paste happens.
   Silence or a made-up transcript (`you`, `[Music]`, `*sigh*`…) inserts nothing. An error erases what
   was written and shows a toast. The clipboard is read once at the start and given back at the end.
 - **Reading aloud**, on in a terminal: the helper follows that agent's session file; each new answer
@@ -158,6 +164,9 @@ It updates the same way, or from `Voice: settings` (Update).
   the cursor's height changing with the voice, and leaves the sentence plus a space, unsent, after
   the release; the clipboard holds what it held before.
 - Escape during a dictation leaves the input as it was.
+- With the float on, the input doesn't change while speaking or transcribing, `Transcribing…` shows until
+  the whole text arrives at once, and Escape or an error closes the float with nothing typed. Typing still
+  goes to `baa-space`: the float never takes the keyboard, not even clicked.
 - With F5 or Control + Space picked, holding it dictates, a short press reaches the terminal, and Space
   types spaces again, without the cursor's blink.
 - With Option picked, holding either Option key dictates and a short press does nothing; `⌥` + a letter

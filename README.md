@@ -13,6 +13,9 @@ Mac: whisper.cpp for dictation, Piper for the voice.
   agent's input as you speak, and the agent's cursor grows and shrinks with your voice. Release to
   get the final text, or have it sent at once (`Send when Space is released`). A short press still
   types a space; Escape cancels. Whisper is given the project's words, so names come out right.
+- **Or keep the input still.** `Voice: settings` → `Show the dictation in a float`: a small window shows the
+  recording, its time, your voice and the last words, then `Transcribing…`; the input gets only the final
+  text.
 - **Or hold another key.** `Voice: settings` → `Change`, then press it: a function key, a chord
   (Control + Space), or Option, Control, Shift or Fn alone. Not Command (macOS doesn't report the release),
   Escape, Enter, a key that types a character or repeats, or one already bound in `keys.json`.
@@ -79,13 +82,14 @@ the `"terminal"` section of `~/.config/herdr-app/keys.json`.
 
 ```json
 {
-  "dictation": { "model": "~/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin", "language": "auto", "live": true, "send": false, "vocabulary": ["Okarito", "SOS"] },
+  "dictation": { "model": "~/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin", "language": "auto", "live": true, "float": false, "send": false, "vocabulary": ["Okarito", "SOS"] },
   "speech": { "auto": "picked", "rewrite": true, "model": "haiku", "lengthScale": 1.0, "engine": "piper" },
   "updates": { "check": true }
 }
 ```
 
 - `dictation.language`: `auto`, or a code such as `fr`. `live`: words appear as you speak (needs `whisper-server`).
+  `float`: a small window shows the dictation, and the input gets only the final text (also in `Voice: settings`).
   `send`: releasing the key submits the dictated text, no Enter needed (also in `Voice: settings`).
   `vocabulary`: words whisper should know, on top of the ones it gets on its own: the project's name,
   branch and recent files, and the names and identifiers of the agent's conversation.
