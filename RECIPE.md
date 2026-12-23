@@ -1,8 +1,8 @@
 # herdr-baa
 
-Voice for coding agents in Herdr's terminals. Hold Space in an agent's terminal and speak: your words
-appear in the agent's own input as you speak, and the agent's cursor grows and shrinks with your voice;
-release and the final text stays there, not sent. Turn reading on in a terminal and each answer the
+Voice for coding agents in Herdr's terminals. Hold Space (or another key) in an agent's terminal and
+speak: your words appear in the agent's own input as you speak, and the agent's cursor grows and
+shrinks with your voice; release and the final text stays there, not sent. Turn reading on in a terminal and each answer the
 agent writes is read aloud as it comes, in a natural voice. One palette command, `Voice: settings`,
 holds it all.
 
@@ -37,7 +37,9 @@ It updates the same way, or from `Voice: settings` (Update).
     (muted) in words, and a 40×22 switch (accent track when on, `input` when off, an 18px round knob
     in `popover` with a small shadow, right when on): `Hold Space to dictate` ("In every agent's
     terminal; a short press types a space"), and `Read answers aloud here` (the focused terminal's
-    title and address, e.g. `Claude Code · t6b`); a 1px `input` line under them;
+    title and address, e.g. `Claude Code · t6b`); under the first, `Key: Space` (12px muted) and a
+    `Change` button: the next key pressed becomes the dictation key, a refusal says why in the
+    `blocked` color, and both titles name the key; a 1px `input` line under them;
   - a muted line, then the Piper voices grouped by language (the language's native name, 11px muted),
     one 6px-rounded row each: a `✓` in the accent color for the chosen one, the voice's name, its
     quality on the right (11px muted); the chosen row and hovered rows on an `input` background.
@@ -58,6 +60,10 @@ It updates the same way, or from `Voice: settings` (Update).
   - Escape during the dictation cancels it: what it wrote is erased.
   - After the release it keeps the keyboard until the final text is in (at most 30s), queueing keys,
     then sends them.
+- **Another dictation key** works as Space does: a short press gives the terminal that key. A modifier
+  alone (Option, Control, Shift, Fn) does nothing on a short press; held 300ms alone, with Herdr in
+  front and no dialog open, it dictates. Another key or modifier pressed meanwhile cancels and does
+  what it does: `⌥L` types `@` on a German keyboard, `⌥←` runs its binding.
 - **A dictation** (`baa-dictation`, an invisible window overlay): starts the helper if needed,
   records, polls the partial transcript every 70ms and rewrites the dictation's part of the input:
   backspaces to where the old and new text differ, then a paste of the rest, the cursor-level block
@@ -80,7 +86,8 @@ It updates the same way, or from `Voice: settings` (Update).
 - `mods/baa-space` (`mod.json` overlay `kind: "window"`, `frame: "none"`, 1×1): `cx.focus_handle()`,
   `on_key_down`/`on_key_up`, `focused()`, `agents()`, `openOverlay({ mod: "baa-dictation", kind:
   "window", frame: "none", width: 1, height: 1 })`, `setShared`/`shared("herdr-baa.hold")` (`{ id,
-  target, phase: down | up | cancel | done }`), `terminal.send_key` (ASCII keys by name),
+  target, modifier, phase: down | up | cancel | done }`), `on_modifiers_changed` for a modifier's release,
+  `terminal.send_key` (ASCII keys by name),
   `terminal.paste` for other characters, `pane.focus`, `closeOverlay`.
 - `mods/baa-dictation`: `fetch` to the helper, `exec("sh", …pbcopy/pbpaste with LC_ALL=en_US.UTF-8)`,
   `terminal.paste {}`, `terminal.send_key` (`backspace`, `left`, `right`), `notify`. When
@@ -89,8 +96,9 @@ It updates the same way, or from `Voice: settings` (Update).
 - `mods/baa-stop`, `mods/baa-replay` (like baa-space, 1×1 windows with a palette entry each): one
   `POST /speech/stop` or `/speech/replay`, then `closeOverlay`.
 - `mods/baa-panel` (`kind: "dialog"`, palette entry `Voice: settings`): `hc(["get", t, "--json"])`,
-  `readTextFile`/`writeTextFile` on `keys.json` (adds or removes `terminal.space` →
-  `mod.open {name: "baa-space"}`), `theme()`, `h_flex`/`v_flex` from `gpui-base`; `agents()` for the
+  `GET`/`POST /key` (the binding `terminal.<key>` → `mod.open {name: "baa-space"}` in
+  `keys.json`), `on_key_down`/`on_modifiers_changed` to pick a key, `theme()`,
+  `h_flex`/`v_flex` from `gpui-base`; `agents()` for the
   list of agents read aloud; `GET /checks` for what's missing (also `baad --doctor`, run by the installer).
 - `daemon/baad.mjs`, a Node HTTP server on 127.0.0.1 (port and token in
   `data/herdr-baa/daemon.json`, mode 0600), started by the mods with
@@ -107,16 +115,23 @@ It updates the same way, or from `Voice: settings` (Update).
   answered, so `screen.mjs` reads it off the screen with `hc read`: the dialog under the last ───
   rule, its question and numbered choices, or "Do you want to proceed?" and the tool it's for; leaving
   `blocked` stops what's still being said).
+- `key.mjs`: the dictation key's binding in `keys.json`, found by the mod it opens, and the keys it
+  refuses; `hold.mjs`: a modifier held alone, watched by an `osascript` child (`CGEventSourceFlagsState`
+  and `CGEventSourceSecondsSinceLastEventType` every 40ms), then `herdr-app do mod.open --name baa-space`.
 - `models.mjs`: whisper.cpp models and Piper voices downloaded from Hugging Face at pinned revisions,
   each file checked (size, SHA-256 or Piper's MD5) before it takes its place; `update.mjs`: GitHub's
   latest release, asked once a day, and the update (the install line, run detached).
 - `install.sh`: a release (`herdr-baa-<v>.tar.gz` + `SHA256SUMS`, checked) unpacked to
   `~/.local/share/herdr-baa/<v>`, `current` pointing at it, the version before kept and restored if
   the install fails; in a clone, the clone. `scripts/setup.sh` does the install; `uninstall.sh`;
-  `keys.json` holds the Space binding.
+  `keys.json` holds the default binding, Space.
 
 ## Watch out
 
+- A `keys.json` binding on a modifier alone (`"alt"`) runs when it's released, never while it's held.
+- `mod.open` on an open mod closes it, and takes no props: `baa-space` asks `GET /key` whether the
+  modifier is held or was tapped.
+- macOS sends no key-up while Command is down: no Command in the dictation key.
 - `exec` waits for stdout to close: a helper started as `sh -c 'a && nohup x &'` holds the pipe and
   blocks 30s. Start it as `nohup "$1" >>log 2>&1 </dev/null &` alone.
 - `pbcopy`/`pbpaste` need `LC_ALL=en_US.UTF-8`, or accents come out as MacRoman (`ç` → `√ß`).
@@ -143,7 +158,12 @@ It updates the same way, or from `Voice: settings` (Update).
   the cursor's height changing with the voice, and leaves the sentence plus a space, unsent, after
   the release; the clipboard holds what it held before.
 - Escape during a dictation leaves the input as it was.
+- With F5 or Control + Space picked, holding it dictates, a short press reaches the terminal, and Space
+  types spaces again, without the cursor's blink.
+- With Option picked, holding either Option key dictates and a short press does nothing; `⌥` + a letter
+  types its character, before and after the 300ms. Holding it over a dialog or another app does nothing.
+- An update keeps the picked key; removing herdr-baa unbinds it.
 - With reading on in a Claude Code terminal, asking a question gets the answer read aloud within a few
   seconds of its first text block; sending a new message stops it.
 - `Voice: settings` shows ON/OFF for both settings, the switches change them (`keys.json` gains or
-  loses `terminal.space`), and clicking a voice plays its sample and moves the `✓`.
+  loses the dictation key), and clicking a voice plays its sample and moves the `✓`.

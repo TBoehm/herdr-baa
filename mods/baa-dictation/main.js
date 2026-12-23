@@ -1,8 +1,9 @@
-// baa-dictation: an invisible overlay that runs one dictation. baa-space opens it when Space is held
-// in an agent's terminal and says, in shared("herdr-baa.hold"), when Space is released (or Escape
-// cancels). It records through baad (the helper on 127.0.0.1) and writes the words heard so far into
+// baa-dictation: an invisible overlay that runs one dictation. baa-space opens it when the dictation key
+// is held in an agent's terminal and says, in shared("herdr-baa.hold"), when it's released (or Escape
+// cancels); for a modifier alone, baad's watch says so too, should baa-space miss it.
+// It records through baad (the helper on 127.0.0.1) and writes the words heard so far into
 // the agent's input as they come, then the final text at the release, and Enter with settings.json's
-// dictation.send. When the agent waits on a question, nothing is typed while Space is held, and a
+// dictation.send. When the agent waits on a question, nothing is typed while the key is held, and a
 // dictation that names one of the choices ("deux", "Vert") presses its number instead; any other is dropped.
 // The agent's own cursor shows the voice: it sits on a block character it draws inverted, so the
 // cursor grows with the voice and shrinks in silence, and breathes while the last words are transcribed.
@@ -50,9 +51,10 @@ export default class VoiceDictation extends View {
       while (!this.released()) {
         const p = await this.call("GET", "/dictation/peek");
         if (p.text) text = p.text;
+        if (this.hold.modifier && (p.hold === "up" || p.hold === "cancel") && !this.released()) setShared(HOLD, { ...this.hold, phase: p.hold });
         if (p.full && !this.full) {
           this.full = true;
-          notify({ title: "Dictation stopped at 10 minutes", body: "Only the first 10 minutes are kept: release Space to insert them." });
+          notify({ title: "Dictation stopped at 10 minutes", body: "Only the first 10 minutes are kept: release the key to insert them." });
         }
         level = Math.max(Number(p.level) || 0, level * FALL);
         if (!quiet) await this.show(words(text), CURSOR[Math.min(CURSOR.length - 1, Math.round(level * (CURSOR.length - 1)))]);
